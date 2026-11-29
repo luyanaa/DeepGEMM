@@ -40,7 +40,8 @@ static void check_major_type_cd(const torch::Tensor& t) {
 }
 
 static bool fp8_fp4_requires_k_major(const torch::Tensor& a, const torch::Tensor& b) {
-    return jit->device.get_arch_major() == 9 or
+    const auto arch_major = jit->device.get_arch_major();
+    return arch_major == 7 or arch_major == 9 or
            (a.scalar_type() == kPackedFP4 and b.scalar_type() == kPackedFP4);
 }
 
@@ -88,6 +89,10 @@ get_default_recipe(const torch::ScalarType& sfa_dtype, const torch::ScalarType& 
     if (arch_major == 9) {
         DG_HOST_ASSERT(sfa_dtype == torch::kFloat and sfb_dtype == torch::kFloat);
         return {1, 128, 128};
+    } else if (arch_major == 7) {
+        // SM75 only implements the 1D1D kernel, i.e. per-row/per-column scales
+        DG_HOST_ASSERT(sfa_dtype == torch::kFloat and sfb_dtype == torch::kFloat);
+        return {1, 1, 128};
     } else if (arch_major == 10) {
         DG_HOST_ASSERT(sfb_dtype == torch::kFloat or sfb_dtype == torch::kInt);
         return sfb_dtype == torch::kFloat ?

@@ -2,6 +2,7 @@
 
 #include "../utils/compatibility.hpp"
 
+#include "../jit_kernels/impls/sm75_fp8_gemm.hpp"
 #include "../jit_kernels/impls/sm90_fp8_gemm_1d1d.hpp"
 #include "../jit_kernels/impls/sm90_fp8_gemm_1d2d.hpp"
 #include "../jit_kernels/impls/sm90_bf16_gemm.hpp"
@@ -130,6 +131,14 @@ static void fp8_fp4_gemm_nt(const std::pair<torch::Tensor, torch::Tensor>& a,
     } else if (arch_major == 10 and sfa.scalar_type() == torch::kInt) {
         sm100_fp8_fp4_gemm_1d1d(a.first, sfa, b.first, sfb, c, d, m, n, k, gran_k_a, gran_k_b,
                                 major_a, major_b, compiled_dims, resolved_epilogue_class);
+    } else if (arch_major == 7 and sfa.scalar_type() == torch::kFloat) {
+        // SM75 only implements the FP8 1D1D dense kernel, and only for NT (K-major)
+        DG_HOST_ASSERT(not alpha.has_value() and "FP8 GEMM alpha requires SM100");
+        DG_HOST_ASSERT(epilogue_class == nullptr and "Custom epilogues require SM100");
+        DG_HOST_ASSERT(gran_k_a == 128 and gran_k_b == 128);
+        const int gran_n = recipe.has_value() ? std::get<1>(recipe.value()) : std::get<0>(recipe_b.value());
+        DG_HOST_ASSERT(gran_n == 1 and "SM75 only supports 1D1D scaling factors");
+        sm75_fp8_gemm_1d1d(a.first, sfa, b.first, sfb, c, d, m, n, k, major_a, major_b, compiled_dims);
     } else {
         DG_HOST_UNREACHABLE("Unsupported architecture or scaling factor types");
     }
